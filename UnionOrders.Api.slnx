@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/UnionOrders.Api.Tests/UnionOrders.Api.Tests.csproj" />
+  </Folder>
+  <Project Path="UnionOrders.Api.csproj" />
+</Solution>

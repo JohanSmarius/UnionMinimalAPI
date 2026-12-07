@@ -40,19 +40,26 @@ app.MapPost("/orders", async (
     CancellationToken cancellationToken) =>
 {
     // Invalid requests never reach this handler: .NET 11 validates them first.
-    PlaceOrderResult result = await service.PlaceAsync(request, cancellationToken);
-
-    // Deliberately no discard arm: a new union case must be handled explicitly.
-    return result switch
+    try
     {
-        OrderPlaced placed => Results.Created($"/orders/{placed.Id}", placed),
-        ProductNotFound missing => Results.NotFound(new ErrorResponse(
-            "product_not_found", messages["ProductNotFound", missing.ProductId].Value)),
-        OutOfStock stock => Results.Conflict(new ErrorResponse(
-            "out_of_stock", messages["OutOfStock", stock.ProductId, stock.AvailableStock].Value)),
-        PaymentDeclined => Results.BadRequest(new ErrorResponse(
-            "payment_declined", messages["PaymentDeclined"].Value))
-    };
+        OrderPlaced placed = await service.PlaceAsync(request, cancellationToken);
+        return Results.Created($"/orders/{placed.Id}", placed);
+    }
+    catch (ProductNotFoundException missing)
+    {
+        return Results.NotFound(new ErrorResponse(
+            "product_not_found", messages["ProductNotFound", missing.ProductId].Value));
+    }
+    catch (OutOfStockException stock)
+    {
+        return Results.Conflict(new ErrorResponse(
+            "out_of_stock", messages["OutOfStock", stock.ProductId, stock.AvailableStock].Value));
+    }
+    catch (PaymentDeclinedException)
+    {
+        return Results.BadRequest(new ErrorResponse(
+            "payment_declined", messages["PaymentDeclined"].Value));
+    }
 });
 
 app.MapGet("/orders/{id:guid}", (Guid id, OrderStore orders) =>
@@ -66,3 +73,5 @@ if (app.Environment.IsDevelopment())
 }
 
 app.Run();
+
+public partial class Program;

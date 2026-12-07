@@ -1,6 +1,6 @@
 # UnionOrders — .NET 11 Minimal API demo
 
-A conference-friendly example of **C# 15 union types**, **native asynchronous Minimal API validation**, and **localized API error messages**.
+A conference-friendly example of **custom domain exceptions**, **native asynchronous Minimal API validation**, and **localized API error messages**.
 
 ## Requirements
 
@@ -14,6 +14,8 @@ dotnet restore
 dotnet run --urls http://localhost:5055
 ```
 
+Run the focused tests with `dotnet test UnionOrders.Api.slnx`.
+
 Open `Orders.http` and send requests individually, or use `curl`:
 
 ```sh
@@ -26,9 +28,9 @@ curl -i -X POST 'http://localhost:5055/orders?culture=nl-NL' \
 
 1. ASP.NET Core validates `CreateOrderRequest` *before* the endpoint runs. `[Required]` and `[Range]` are synchronous rules. `IAsyncValidatableObject` checks a customer directory and coupon catalog asynchronously. These independent checks run concurrently via `Task.WhenAll`.
 2. On invalid input, the framework returns HTTP 400 with validation details. The handler and domain service never run.
-3. On valid input, `OrderService.PlaceAsync` returns exactly one of four C# 15 union cases: `OrderPlaced`, `ProductNotFound`, `OutOfStock`, or `PaymentDeclined`.
-4. The Minimal API maps those cases to HTTP 201, 404, 409, and 400 respectively, with an exhaustive `switch` and no catch-all `_` branch.
-5. The HTTP layer localizes user-facing messages; the domain models contain no HTTP or localization dependencies.
+3. On valid input, `OrderService.PlaceAsync` returns `OrderPlaced` on success or throws `ProductNotFoundException`, `OutOfStockException`, or `PaymentDeclinedException`.
+4. The Minimal API returns HTTP 201 for success and catches those exceptions to return HTTP 404, 409, and 400 respectively. Unexpected exceptions and cancellation are not converted into business errors.
+5. The HTTP layer localizes user-facing messages; the domain models and exceptions contain no HTTP or localization dependencies.
 
 ## Localization options
 
@@ -45,12 +47,12 @@ The validator uses two mechanisms:
 - Attribute messages (`[Required]`, `[Range]`) use keys resolved by `AddValidation` and its `LocalizerProvider`.
 - Messages returned by `IAsyncValidatableObject` use `IStringLocalizer<SharedResource>` explicitly.
 
-## Live-demo exercise: add a new case
+## Live-demo exercise: add a new exception
 
-1. Add `public sealed record ShippingBlocked(string Reason);` to `Domain/PlaceOrderResult.cs`.
-2. Add `ShippingBlocked` to the union declaration.
-3. Rebuild and inspect the exhaustive switch in `Program.cs`. The compiler can now report an unhandled union case.
-4. Add an explicit `ShippingBlocked` switch arm (for example HTTP 422).
+1. Define a `ShippingBlockedException` with a reason in `Domain/OrderExceptions.cs`.
+2. Throw it from `OrderService` when an appropriate shipping rule fails.
+3. Add a catch in `Program.cs` that maps it to an HTTP response (for example HTTP 422) and localizes the message.
+4. Add tests for the exception and its HTTP mapping. Unlike a union switch, exception handling is not checked for exhaustiveness by the compiler.
 
 ## Limitations
 
@@ -59,13 +61,11 @@ This is demonstration code, **not a production order-processing system**:
 - Inventory is not reserved or decremented. A production service needs a transaction/reservation strategy and concurrency control.
 - `"approve"` and `"decline"` are fake payment tokens. No payment information should be sent to this sample.
 - Orders are stored in memory and disappear when the process restarts.
-- Add authentication/authorization, idempotency, persistence, logging, and tests before adapting it for real transactions.
-
-> Note: The code was authored against the .NET 11 RC 2 documentation. It could not be compiled in the authoring environment because no .NET SDK was installed there. Rebuild with the installed SDK and adjust for any subsequent prerelease API changes.
+- Add authentication/authorization, idempotency, persistence, and logging before adapting it for real transactions.
 
 ## Official references
 
-- [C# union types](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/union)
+- [C# exceptions](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/exceptions/)
 - [.NET 11: asynchronous validation for Minimal APIs](https://learn.microsoft.com/en-us/aspnet/core/release-notes/aspnetcore-11)
 - [ASP.NET Core validation and localization](https://learn.microsoft.com/en-us/aspnet/core/validation/overview)
 - [Localization and resource lookup](https://learn.microsoft.com/en-us/dotnet/core/extensions/localization)

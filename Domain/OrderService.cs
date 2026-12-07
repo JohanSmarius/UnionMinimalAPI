@@ -8,19 +8,19 @@ public sealed class OrderService(
     IPaymentGateway payments,
     OrderStore orders)
 {
-    public async Task<PlaceOrderResult> PlaceAsync(
+    public async Task<OrderPlaced> PlaceAsync(
         CreateOrderRequest request,
         CancellationToken cancellationToken)
     {
         Product? product = await products.FindAsync(request.ProductId, cancellationToken);
         if (product is null)
         {
-            return new ProductNotFound(request.ProductId);
+            throw new ProductNotFoundException(request.ProductId);
         }
 
         if (product.Stock < request.Quantity)
         {
-            return new OutOfStock(product.Id, product.Stock);
+            throw new OutOfStockException(product.Id, product.Stock);
         }
 
         decimal total = product.UnitPrice * request.Quantity;
@@ -33,7 +33,7 @@ public sealed class OrderService(
             request.PaymentToken, total, cancellationToken);
         if (!approved)
         {
-            return new PaymentDeclined();
+            throw new PaymentDeclinedException();
         }
 
         var placed = new OrderPlaced(Guid.NewGuid(), product.Id, request.Quantity, total);
